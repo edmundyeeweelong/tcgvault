@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SOA Mystical Archive Collector</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg:#f5f4f0; --surface:#fff; --border:#e0ddd8; --border-strong:#c8c4bc;
+    --text-primary:#1a1916; --text-secondary:#6b6860; --text-muted:#9e9b95;
+    --accent:#2d5a27; --accent-light:#e8f0e7; --accent-hover:#234820;
+    --owned-bg:#eef5ed; --owned-border:#7db37a;
+    --price-color:#b85c00; --missing-badge:#c94f4f; --missing-badge-bg:#fdf0f0;
+  }
+  body { font-family: Arial, sans-serif; background: var(--bg); color: var(--text-primary); min-height: 100vh; }
+
+  header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 32px; position: sticky; top: 0; z-index: 100; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+  .header-inner { max-width: 1400px; margin: 0 auto; display: flex; align-items: center; gap: 24px; height: 64px; }
+  .header-title { font-size: 16px; font-weight: 700; letter-spacing: -0.3px; white-space: nowrap; }
+  .header-subtitle { font-size: 11px; color: var(--text-muted); letter-spacing: 0.5px; text-transform: uppercase; white-space: nowrap; }
+  .header-sep { width: 1px; height: 28px; background: var(--border); flex-shrink: 0; }
+
+  .stats-bar { display: flex; gap: 20px; align-items: center; flex: 1; }
+  .stat { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+  .stat-num { font-size: 18px; font-weight: 700; line-height: 1; }
+  .stat-label { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .stat-num.green { color: var(--accent); } .stat-num.orange { color: var(--price-color); }
+
+  .progress-wrap { flex: 1; max-width: 240px; }
+  .progress-label { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); margin-bottom: 5px; }
+  .progress-bar { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+  .progress-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width .4s; width: 0%; }
+
+  .filters { background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 32px; }
+  .filters-inner { max-width: 1400px; margin: 0 auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .search-box { position: relative; flex: 1; min-width: 200px; max-width: 320px; }
+  .search-box input { width: 100%; height: 36px; border: 1px solid var(--border-strong); border-radius: 6px; padding: 0 12px 0 34px; font: 13px Arial, sans-serif; background: var(--bg); color: var(--text-primary); outline: none; }
+  .search-box input:focus { border-color: var(--accent); background: white; }
+  .search-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 13px; pointer-events: none; }
+
+  .filter-btn { height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg); font: 600 12px Arial, sans-serif; color: var(--text-secondary); cursor: pointer; white-space: nowrap; }
+  .filter-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .filter-btn.active { background: var(--accent); border-color: var(--accent); color: white; }
+
+  .sort-select { height: 36px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg); font: 12px Arial, sans-serif; color: var(--text-secondary); cursor: pointer; outline: none; }
+
+  .main { max-width: 1400px; margin: 0 auto; padding: 24px 32px 48px; }
+  .grid-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+  .grid-count { font-size: 13px; color: var(--text-muted); }
+
+  .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
+
+  .card-tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; cursor: pointer; transition: all .18s ease; position: relative; }
+  .card-tile:hover { transform: translateY(-3px); box-shadow: 0 8px 24px rgba(0,0,0,.11); border-color: var(--border-strong); }
+  .card-tile.owned { border-color: var(--owned-border); background: var(--owned-bg); }
+
+  .card-img-wrap { position: relative; aspect-ratio: 0.716; background: #e8e5e0; overflow: hidden; }
+  .card-img-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity .2s; }
+  .card-img-wrap img.loading { opacity: 0; }
+  .img-placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 11px; flex-direction: column; gap: 6px; }
+  .img-placeholder .card-num-placeholder { font-size: 22px; font-weight: 700; color: var(--border-strong); }
+
+  .owned-overlay { position: absolute; inset: 0; background: rgba(45,90,39,.18); display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .18s; }
+  .card-tile.owned .owned-overlay { opacity: 1; }
+  .owned-check { width: 40px; height: 40px; background: var(--accent); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-size: 18px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+
+  .collector-num { position: absolute; top: 7px; left: 7px; background: rgba(0,0,0,.55); color: white; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; letter-spacing: 0.3px; }
+
+  .card-info { padding: 10px 11px 12px; border-top: 1px solid var(--border); }
+  .card-name-en { font-size: 12px; font-weight: 700; color: var(--text-primary); line-height: 1.35; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-type { font-size: 10px; color: var(--text-muted); margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .card-footer { display: flex; align-items: center; justify-content: space-between; }
+  .price-tag { font-size: 11px; font-weight: 700; color: var(--price-color); }
+  .price-tag.no-price { color: var(--text-muted); font-size: 10px; font-weight: 400; }
+
+  .ck-link { font-size: 10px; color: var(--text-muted); text-decoration: none; border: 1px solid var(--border); padding: 2px 6px; border-radius: 4px; white-space: nowrap; }
+  .ck-link:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-light); }
+
+  .own-btn { width: 100%; margin-top: 10px; height: 30px; border-radius: 6px; border: 1px solid var(--border-strong); background: transparent; font: 700 11px Arial, sans-serif; cursor: pointer; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; }
+  .own-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-light); }
+  .card-tile.owned .own-btn { background: var(--accent); border-color: var(--accent); color: white; }
+  .card-tile.owned .own-btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+
+  .loading-state, .error-state { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 60px 20px; gap: 12px; color: var(--text-muted); }
+  .spinner { width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { font-size: 14px; }
+  .loading-sub { font-size: 12px; color: var(--text-muted); }
+
+  .err-icon { font-size: 32px; }
+  .err-title { font-size: 16px; font-weight: 700; color: var(--missing-badge); }
+  .err-msg { font-size: 13px; color: var(--text-secondary); max-width: 580px; text-align: center; line-height: 1.6; }
+  .err-detail { font: 11px/1.5 monospace; color: var(--text-secondary); background: #f0eee9; padding: 10px 14px; border-radius: 4px; max-width: 640px; text-align: left; word-break: break-word; border-left: 3px solid var(--missing-badge); }
+  .err-actions { display: flex; gap: 10px; margin-top: 6px; }
+  .err-btn { padding: 9px 18px; border-radius: 6px; border: 1px solid var(--border-strong); background: white; cursor: pointer; font: 600 13px Arial, sans-serif; color: var(--text-primary); }
+  .err-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .err-btn.primary { background: var(--accent); color: white; border-color: var(--accent); }
+  .err-btn.primary:hover { background: var(--accent-hover); }
+
+  .diag-panel { background: white; border: 1px solid var(--border); border-radius: 8px; padding: 16px; max-width: 640px; width: 100%; margin-top: 8px; text-align: left; }
+  .diag-title { font-size: 13px; font-weight: 700; margin-bottom: 10px; color: var(--text-primary); }
+  .diag-item { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid #f0eee9; font-size: 12px; }
+  .diag-item:last-child { border-bottom: none; }
+  .diag-label { color: var(--text-secondary); }
+  .diag-value { font-family: monospace; font-size: 11px; color: var(--text-primary); max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .diag-value.ok { color: var(--accent); font-weight: 700; }
+  .diag-value.fail { color: var(--missing-badge); font-weight: 700; }
+  .diag-help { font-size: 12px; color: var(--text-secondary); line-height: 1.6; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .diag-help ul { margin: 6px 0 0 18px; }
+  .diag-help li { margin-bottom: 3px; }
+
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 20px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .modal-backdrop.open { opacity: 1; pointer-events: all; }
+  .modal { background: white; border-radius: 14px; max-width: 680px; width: 100%; overflow: hidden; transform: scale(.94) translateY(10px); transition: transform .2s; box-shadow: 0 20px 60px rgba(0,0,0,.22); position: relative; }
+  .modal-backdrop.open .modal { transform: scale(1) translateY(0); }
+
+  .modal-body { display: flex; }
+  .modal-img-side { width: 260px; flex-shrink: 0; background: #e8e5e0; }
+  .modal-img-side img { width: 100%; display: block; }
+  .modal-info-side { flex: 1; padding: 28px 24px 24px; display: flex; flex-direction: column; gap: 14px; }
+  .modal-cn { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.8px; font-weight: 600; }
+  .modal-name { font-size: 20px; font-weight: 700; line-height: 1.2; }
+  .modal-type { font-size: 13px; color: var(--text-secondary); }
+  .modal-oracle { font-size: 12px; color: var(--text-secondary); line-height: 1.55; border-top: 1px solid var(--border); padding-top: 12px; max-height: 120px; overflow-y: auto; white-space: pre-wrap; }
+  .modal-price-row { display: flex; gap: 12px; padding: 12px; background: #fdf8f3; border: 1px solid #f0e5d5; border-radius: 8px; }
+  .modal-price-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .modal-price-val { font-size: 20px; font-weight: 700; color: var(--price-color); }
+  .modal-price-val.na { font-size: 14px; color: var(--text-muted); font-weight: 400; }
+  .modal-actions { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+  .modal-own-btn { height: 40px; border-radius: 8px; border: none; font: 700 13px Arial, sans-serif; cursor: pointer; text-transform: uppercase; letter-spacing: 0.5px; }
+  .modal-own-btn.not-owned { background: var(--accent); color: white; }
+  .modal-own-btn.not-owned:hover { background: var(--accent-hover); }
+  .modal-own-btn.is-owned { background: var(--missing-badge-bg); border: 1px solid var(--missing-badge); color: var(--missing-badge); }
+  .modal-ck-btn { height: 36px; border-radius: 8px; border: 1px solid var(--border-strong); background: transparent; font: 600 12px Arial, sans-serif; cursor: pointer; color: var(--text-secondary); text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .modal-ck-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-light); }
+  .modal-close { position: absolute; top: 14px; right: 14px; width: 30px; height: 30px; border-radius: 50%; border: none; background: rgba(0,0,0,.08); cursor: pointer; font-size: 16px; color: var(--text-secondary); z-index: 10; }
+
+  .rarity-badge { display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; padding: 2px 7px; border-radius: 4px; }
+  .rarity-mythic { background: #fef3e2; color: #b05e00; } .rarity-rare { background: #f0eefe; color: #5a45b0; }
+  .rarity-uncommon { background: #e8f0f5; color: #3a6070; } .rarity-common { background: #f0f0f0; color: #555; }
+
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+
+  @media (max-width: 640px) {
+    .modal-body { flex-direction: column; }
+    .modal-img-side { width: 100%; max-height: 320px; overflow: hidden; }
+    .header-inner { flex-wrap: wrap; height: auto; padding: 12px 0; gap: 12px; }
+    .stats-bar, .progress-wrap { width: 100%; max-width: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div>
+      <div class="header-title">Secrets of Strixhaven Mystical Archive</div>
+      <div class="header-subtitle">SOA · Japanese Print · #66&ndash;130</div>
+    </div>
+    <div class="header-sep"></div>
+    <div class="stats-bar">
+      <div class="stat"><div class="stat-num" id="stat-total">&mdash;</div><div class="stat-label">Total</div></div>
+      <div class="stat"><div class="stat-num green" id="stat-owned">0</div><div class="stat-label">Owned</div></div>
+      <div class="stat"><div class="stat-num" id="stat-missing">&mdash;</div><div class="stat-label">Missing</div></div>
+      <div class="stat"><div class="stat-num orange" id="stat-value">&mdash;</div><div class="stat-label">Est. Value</div></div>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-label"><span>Collection Progress</span><span id="progress-pct">0%</span></div>
+      <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+    </div>
+  </div>
+</header>
+
+<div class="filters">
+  <div class="filters-inner">
+    <div class="search-box">
+      <span class="search-icon">🔍</span>
+      <input type="text" id="search-input" placeholder="Search by name or number&hellip;">
+    </div>
+    <button class="filter-btn active" data-filter="all">All</button>
+    <button class="filter-btn" data-filter="owned">Owned</button>
+    <button class="filter-btn" data-filter="missing">Missing</button>
+    <button class="filter-btn" data-filter="mythic">Mythic</button>
+    <button class="filter-btn" data-filter="rare">Rare</button>
+    <select class="sort-select" id="sort-select">
+      <option value="number">Sort: #</option>
+      <option value="name">Sort: Name</option>
+      <option value="price-desc">Sort: Price &darr;</option>
+      <option value="price-asc">Sort: Price &uarr;</option>
+    </select>
+  </div>
+</div>
+
+<div class="main">
+  <div class="grid-header"><div class="grid-count" id="grid-count"></div></div>
+  <div id="card-grid" class="card-grid">
+    <div class="loading-state">
+      <div class="spinner"></div>
+      <div class="loading-text" id="loading-text">Loading cards from Scryfall&hellip;</div>
+      <div class="loading-sub" id="loading-sub">Starting&hellip;</div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal-backdrop">
+  <div class="modal" id="modal">
+    <button class="modal-close" id="modal-close">&times;</button>
+    <div class="modal-body">
+      <div class="modal-img-side" id="modal-img-side"><img id="modal-img" src="" alt=""></div>
+      <div class="modal-info-side">
+        <div>
+          <div class="modal-cn" id="modal-cn"></div>
+          <div class="modal-name" id="modal-name"></div>
+          <div class="modal-type" id="modal-type"></div>
+        </div>
+        <div id="modal-rarity-wrap"></div>
+        <div class="modal-oracle" id="modal-oracle"></div>
+        <div class="modal-price-row">
+          <div>
+            <div class="modal-price-label">Indicative Price (USD)</div>
+            <div class="modal-price-val" id="modal-price">&mdash;</div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button class="modal-own-btn" id="modal-own-btn"></button>
+          <a class="modal-ck-btn" id="modal-ck-btn" href="#" target="_blank" rel="noopener">🔗 Search on Card Kingdom</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+const SET_CODE = 'soa';
+const CN_MIN = 66;
+const CN_MAX = 130;
+const STORAGE_KEY = 'soa_owned_66_130_v4';
+
+let allCards = [];
+let owned = new Set(JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'));
+let activeFilter = 'all', searchQuery = '', sortMode = 'number';
+
+function setLoading(text, sub) {
+  const t = document.getElementById('loading-text'), s = document.getElementById('loading-sub');
+  if (t) t.textContent = text;
+  if (s) s.textContent = sub;
+}
+
+// Plain fetch with NO custom headers -> treated as "simple request",
+// no CORS preflight needed. This is the most compatible approach.
+async function plainGet(url) {
+  const resp = await fetch(url);
+  if (!resp.ok) {
+    let detail = '';
+    try { const j = await resp.json(); detail = j.details || j.message || ''; } catch (e) {}
+    const err = new Error(`HTTP ${resp.status}${detail ? ': ' + detail : ''}`);
+    err.status = resp.status;
+    throw err;
+  }
+  return resp.json();
+}
+
+async function fetchAllCards() {
+  setLoading('Loading cards from Scryfall…', 'Step 1 / 2 — fetching card list');
+
+  // Step 1: get the English prints for the whole set
+  const query = `e:${SET_CODE}`;
+  const url = `https://api.scryfall.com/cards/search?order=set&unique=prints&q=${encodeURIComponent(query)}`;
+  const cards = [];
+  let next = url, pages = 0;
+  while (next && pages < 15) {
+    pages++;
+    const data = await plainGet(next);
+    if (Array.isArray(data.data)) cards.push(...data.data);
+    next = data.has_more ? data.next_page : null;
+    if (next) await sleep(120);
+  }
+
+  const rangeCards = cards.filter(c => {
+    const n = parseInt(c.collector_number, 10);
+    return !isNaN(n) && n >= CN_MIN && n <= CN_MAX;
+  });
+
+  if (rangeCards.length === 0) {
+    throw new Error(`No cards found for set "${SET_CODE}" in range #${CN_MIN}–${CN_MAX}`);
+  }
+
+  // Step 2: upgrade images to Japanese versions (best-effort)
+  setLoading('Loading Japanese artwork…', `Step 2 / 2 — ${rangeCards.length} cards found`);
+  await upgradeToJapanese(rangeCards);
+
+  return rangeCards.sort((a, b) => parseInt(a.collector_number) - parseInt(b.collector_number));
+}
+
+async function upgradeToJapanese(cards) {
+  let done = 0;
+  const BATCH = 5;
+  for (let i = 0; i < cards.length; i += BATCH) {
+    const slice = cards.slice(i, i + BATCH);
+    await Promise.all(slice.map(async (card) => {
+      try {
+        const jaUrl = `https://api.scryfall.com/cards/${SET_CODE}/${card.collector_number}/ja`;
+        const ja = await plainGet(jaUrl);
+        if (ja && ja.object === 'card') {
+          if (ja.image_uris) card.image_uris = ja.image_uris;
+          else if (ja.card_faces) {
+            card.card_faces = ja.card_faces.map((jf, idx) => ({
+              ...(card.card_faces?.[idx] || {}),
+              image_uris: jf.image_uris || card.card_faces?.[idx]?.image_uris
+            }));
+          }
+        }
+      } catch (e) { /* silent */ }
+      done++;
+    }));
+    setLoading('Loading Japanese artwork…', `${done} / ${cards.length} cards loaded`);
+    if (i + BATCH < cards.length) await sleep(80);
+  }
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function getImage(c) {
+  if (c.image_uris) return c.image_uris.normal || c.image_uris.large || c.image_uris.png;
+  if (c.card_faces && c.card_faces[0]?.image_uris) return c.card_faces[0].image_uris.normal || c.card_faces[0].image_uris.large;
+  return null;
+}
+function getName(c) { return c.name || '—'; }
+function getType(c) { return c.type_line || ''; }
+function getOracle(c) {
+  if (c.oracle_text) return c.oracle_text;
+  if (c.card_faces) return c.card_faces.map(f => f.oracle_text || '').filter(Boolean).join('\n\n//\n\n');
+  return '—';
+}
+function getPrice(c) { return c.prices && (c.prices.usd || c.prices.usd_foil) || null; }
+function buildCKUrl(name) { return `https://www.cardkingdom.com/catalog/search?search=header&filter%5Bname%5D=${encodeURIComponent(name)}`; }
+function rarityClass(r) { return { mythic: 'rarity-mythic', rare: 'rarity-rare', uncommon: 'rarity-uncommon', common: 'rarity-common' }[r] || 'rarity-common'; }
+function rarityLabel(r) { return { mythic: 'Mythic', rare: 'Rare', uncommon: 'Uncommon', common: 'Common' }[r] || r; }
+function cardKey(c) { return `${c.set}-${c.collector_number}`; }
+function esc(s) { return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+function filteredCards() {
+  let cs = [...allCards];
+  if (searchQuery) {
+    const q = searchQuery.toLowerCase();
+    cs = cs.filter(c => getName(c).toLowerCase().includes(q) || String(c.collector_number).includes(q));
+  }
+  if (activeFilter === 'owned') cs = cs.filter(c => owned.has(cardKey(c)));
+  else if (activeFilter === 'missing') cs = cs.filter(c => !owned.has(cardKey(c)));
+  else if (activeFilter === 'mythic') cs = cs.filter(c => c.rarity === 'mythic');
+  else if (activeFilter === 'rare') cs = cs.filter(c => c.rarity === 'rare');
+  if (sortMode === 'name') cs.sort((a, b) => getName(a).localeCompare(getName(b)));
+  else if (sortMode === 'price-desc') cs.sort((a, b) => parseFloat(getPrice(b) || 0) - parseFloat(getPrice(a) || 0));
+  else if (sortMode === 'price-asc') cs.sort((a, b) => parseFloat(getPrice(a) || 0) - parseFloat(getPrice(b) || 0));
+  else cs.sort((a, b) => parseInt(a.collector_number) - parseInt(b.collector_number));
+  return cs;
+}
+
+function renderGrid() {
+  const grid = document.getElementById('card-grid');
+  const cards = filteredCards();
+  document.getElementById('grid-count').textContent = `${cards.length} card${cards.length !== 1 ? 's' : ''}`;
+
+  if (cards.length === 0) {
+    grid.innerHTML = `<div class="loading-state"><div style="font-size:36px">🃏</div><div class="loading-text">No cards match your filters.</div></div>`;
+    updateStats(); return;
+  }
+
+  grid.innerHTML = cards.map(c => {
+    const img = getImage(c), key = cardKey(c), isOwned = owned.has(key);
+    const p = getPrice(c), ps = p ? `$${parseFloat(p).toFixed(2)}` : null;
+    const name = getName(c), safe = esc(name);
+    return `
+    <div class="card-tile ${isOwned ? 'owned' : ''}" data-key="${esc(key)}">
+      <div class="card-img-wrap">
+        <div class="img-placeholder"><span class="card-num-placeholder">#${esc(c.collector_number)}</span></div>
+        ${img ? `<img src="${esc(img)}" alt="${safe}" loading="lazy" class="loading" onload="this.classList.remove('loading')" onerror="this.style.display='none'">` : ''}
+        <div class="owned-overlay"><div class="owned-check">✓</div></div>
+        <div class="collector-num">#${esc(c.collector_number)}</div>
+      </div>
+      <div class="card-info">
+        <div class="card-name-en" title="${safe}">${safe}</div>
+        <div class="card-type">${esc(getType(c))}</div>
+        <div class="card-footer">
+          <span class="price-tag ${ps ? '' : 'no-price'}">${ps || 'No price'}</span>
+          <a class="ck-link" href="${esc(buildCKUrl(name))}" target="_blank" rel="noopener" onclick="event.stopPropagation()">CK ↗</a>
+        </div>
+        <button class="own-btn" data-key="${esc(key)}">${isOwned ? '✓ Owned' : '+ Mark Owned'}</button>
+      </div>
+    </div>`;
+  }).join('');
+
+  grid.querySelectorAll('.card-tile').forEach(t => {
+    t.addEventListener('click', (e) => {
+      if (e.target.closest('.own-btn') || e.target.closest('.ck-link')) return;
+      openModal(allCards.find(c => cardKey(c) === t.dataset.key));
+    });
+  });
+  grid.querySelectorAll('.own-btn').forEach(b => {
+    b.addEventListener('click', (e) => { e.stopPropagation(); toggleOwned(b.dataset.key); });
+  });
+  updateStats();
+}
+
+function updateStats() {
+  const total = allCards.length;
+  const oc = allCards.filter(c => owned.has(cardKey(c))).length;
+  const val = allCards.filter(c => owned.has(cardKey(c))).reduce((s, c) => s + parseFloat(getPrice(c) || 0), 0);
+  const pct = total > 0 ? Math.round((oc / total) * 100) : 0;
+  document.getElementById('stat-total').textContent = total;
+  document.getElementById('stat-owned').textContent = oc;
+  document.getElementById('stat-missing').textContent = total - oc;
+  document.getElementById('stat-value').textContent = val > 0 ? `$${val.toFixed(0)}` : '$0';
+  document.getElementById('progress-pct').textContent = `${pct}%`;
+  document.getElementById('progress-fill').style.width = `${pct}%`;
+}
+
+function toggleOwned(key) {
+  if (owned.has(key)) owned.delete(key); else owned.add(key);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify([...owned]));
+  renderGrid();
+  if (document.getElementById('modal-backdrop').classList.contains('open')) {
+    const c = allCards.find(x => cardKey(x) === key);
+    if (c) updateModalOwned(c);
+  }
+}
+
+function openModal(c) {
+  if (!c) return;
+  const img = getImage(c), p = getPrice(c);
+  document.getElementById('modal-cn').textContent = `SOA · #${c.collector_number}`;
+  document.getElementById('modal-name').textContent = getName(c);
+  document.getElementById('modal-type').textContent = getType(c);
+  document.getElementById('modal-oracle').textContent = getOracle(c);
+  document.getElementById('modal-rarity-wrap').innerHTML = `<span class="rarity-badge ${rarityClass(c.rarity)}">${rarityLabel(c.rarity)}</span>`;
+  const pe = document.getElementById('modal-price');
+  if (p) { pe.textContent = `$${parseFloat(p).toFixed(2)}`; pe.className = 'modal-price-val'; }
+  else { pe.textContent = 'Not available'; pe.className = 'modal-price-val na'; }
+  document.getElementById('modal-ck-btn').href = buildCKUrl(getName(c));
+  if (img) {
+    document.getElementById('modal-img').src = img;
+    document.getElementById('modal-img-side').style.display = 'block';
+  } else {
+    document.getElementById('modal-img-side').style.display = 'none';
+  }
+  updateModalOwned(c);
+  document.getElementById('modal-backdrop').classList.add('open');
+}
+
+function updateModalOwned(c) {
+  const btn = document.getElementById('modal-own-btn');
+  const k = cardKey(c), is = owned.has(k);
+  btn.textContent = is ? '✕ Remove from Collection' : '+ Add to Collection';
+  btn.className = `modal-own-btn ${is ? 'is-owned' : 'not-owned'}`;
+  btn.onclick = () => toggleOwned(k);
+}
+
+function closeModal() { document.getElementById('modal-backdrop').classList.remove('open'); }
+document.getElementById('modal-close').addEventListener('click', closeModal);
+document.getElementById('modal-backdrop').addEventListener('click', (e) => { if (e.target.id === 'modal-backdrop') closeModal(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+document.getElementById('search-input').addEventListener('input', (e) => { searchQuery = e.target.value.trim(); renderGrid(); });
+document.querySelectorAll('.filter-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.filter-btn').forEach(x => x.classList.remove('active'));
+    b.classList.add('active'); activeFilter = b.dataset.filter; renderGrid();
+  });
+});
+document.getElementById('sort-select').addEventListener('change', (e) => { sortMode = e.target.value; renderGrid(); });
+
+// ── Diagnostics: runs only when first load fails ──
+async function runDiagnostics() {
+  const grid = document.getElementById('card-grid');
+  grid.innerHTML = `
+    <div class="error-state">
+      <div class="loading-text" style="font-size:14px;font-weight:700">Running diagnostics&hellip;</div>
+      <div class="spinner" style="width:24px;height:24px;border-width:2px"></div>
+    </div>`;
+
+  const tests = [];
+
+  // Test 1: Environment
+  const protocol = location.protocol;
+  const origin = location.origin;
+  tests.push({
+    label: 'Page protocol',
+    value: protocol,
+    ok: protocol === 'https:' || protocol === 'http:',
+    note: protocol === 'file:' ? 'file:// blocks fetch in most browsers' : null
+  });
+  tests.push({ label: 'Origin', value: origin || '(none)', ok: !!origin });
+
+  // Test 2: Basic reachability test (no CORS needed — opaque response)
+  let basicNet = 'untested';
+  try {
+    await fetch('https://api.scryfall.com/', { mode: 'no-cors' });
+    basicNet = 'reachable';
+  } catch (e) {
+    basicNet = `blocked: ${e.message}`;
+  }
+  tests.push({ label: 'Scryfall reachable (no-cors)', value: basicNet, ok: basicNet === 'reachable' });
+
+  // Test 3: Real fetch (requires CORS)
+  let corsTest = 'untested';
+  try {
+    const r = await fetch('https://api.scryfall.com/sets/soa');
+    corsTest = r.ok ? `OK (HTTP ${r.status})` : `HTTP ${r.status}`;
+  } catch (e) {
+    corsTest = `failed: ${e.message}`;
+  }
+  tests.push({ label: 'Scryfall CORS fetch', value: corsTest, ok: corsTest.startsWith('OK') });
+
+  // Show results
+  const diagRows = tests.map(t => `
+    <div class="diag-item">
+      <span class="diag-label">${esc(t.label)}</span>
+      <span class="diag-value ${t.ok ? 'ok' : 'fail'}" title="${esc(t.value)}">${esc(t.value)}</span>
+    </div>`).join('');
+
+  const suggestions = [];
+  if (protocol === 'file:') suggestions.push('You opened the file directly. Browsers often block fetch from <code>file://</code>. Try serving via a local server (e.g., <code>python3 -m http.server</code>) or open it on a web host.');
+  if (!tests[2].ok) suggestions.push('Network cannot reach <code>api.scryfall.com</code>. Check for ad-blockers, DNS blockers (Pi-hole, NextDNS), VPN, or firewall.');
+  if (tests[2].ok && !tests[3].ok) suggestions.push('Network works but CORS fetch fails. Disable browser extensions (privacy / script blockers), or try in an incognito window with all extensions off.');
+  if (suggestions.length === 0) suggestions.push('All tests passed on this run — the earlier failure may have been transient. Try again.');
+
+  grid.innerHTML = `
+    <div class="error-state">
+      <div class="err-icon">⚠️</div>
+      <div class="err-title">Failed to fetch — Diagnostic Report</div>
+      <div class="err-msg">"Failed to fetch" means the browser never got a response. This is almost always environmental, not an API problem.</div>
+      <div class="diag-panel">
+        <div class="diag-title">Environment tests</div>
+        ${diagRows}
+        <div class="diag-help">
+          <strong>Likely fixes:</strong>
+          <ul>${suggestions.map(s => `<li>${s}</li>`).join('')}</ul>
+        </div>
+      </div>
+      <div class="err-actions">
+        <button class="err-btn primary" onclick="init()">Retry load</button>
+        <button class="err-btn" onclick="runDiagnostics()">Re-run diagnostics</button>
+      </div>
+    </div>`;
+}
+
+async function init() {
+  document.getElementById('card-grid').innerHTML = `
+    <div class="loading-state">
+      <div class="spinner"></div>
+      <div class="loading-text" id="loading-text">Loading cards from Scryfall&hellip;</div>
+      <div class="loading-sub" id="loading-sub">Starting&hellip;</div>
+    </div>`;
+  try {
+    allCards = await fetchAllCards();
+    if (allCards.length === 0) throw new Error('No cards returned.');
+    renderGrid();
+  } catch (err) {
+    console.error('Load error:', err);
+    // If it's specifically "Failed to fetch", run diagnostics
+    if (err.message && err.message.toLowerCase().includes('failed to fetch')) {
+      runDiagnostics();
+    } else {
+      document.getElementById('card-grid').innerHTML = `
+        <div class="error-state">
+          <div class="err-icon">⚠️</div>
+          <div class="err-title">Failed to load cards</div>
+          <div class="err-msg">The Scryfall API returned an error.</div>
+          <div class="err-detail">${esc(err.message || String(err))}</div>
+          <div class="err-actions">
+            <button class="err-btn primary" onclick="init()">Retry</button>
+            <button class="err-btn" onclick="runDiagnostics()">Run diagnostics</button>
+          </div>
+        </div>`;
+    }
+  }
+}
+
+window.init = init;
+window.runDiagnostics = runDiagnostics;
+init();
+</script>
+</body>
+</html>
